@@ -1,6 +1,6 @@
 # Which key frames stay in memory? Queue rules for Keyframe Mnemonics
 
-[Keyframe Mnemonics](https://github.com/prabinrath/keyframe-mnemonics) teaches a robot policy which camera frames to remember. When a cue stays in view for five steps instead of one, the released memory rules lose cues: success is 0.0% and 55.0% on T-Maze, and 3.7% and 7.6% on Add. A change of a few lines to the released queue brings it back to 100% and 78.5%, the same as when every frame is seen once. Nothing is retrained.
+[Keyframe Mnemonics](https://github.com/prabinrath/keyframe-mnemonics) teaches a robot policy which camera frames to remember. When a cue stays in view for five steps instead of one, success with the released training rule falls from 100% to 0.0% on T-Maze and from 78.5% to 3.7% on Add. The released inference rule gives 55.0% and 7.6% in both cases. A change of a few lines to the inference rule gives 100% and 78.5% in both cases. Nothing is retrained.
 
 ![Success rate of the released memory rules and of the proposed change, with each frame seen once and five times](figure.png)
 
@@ -20,7 +20,7 @@ The method is from P. K. Rath, O. Patil and N. Gopalan, "Self-Supervised Keyfram
 | **Forget when the frame changes (`change`)** | **100%** | **100%** | **78.5%** | **78.5%** |
 
 - With frames held, `change` beats both released rules on both tasks (exact sign-flip test over ten seeds: p = 0.002 against the training rule on both tasks and against the inference rule on Add, p = 0.016 against it on T-Maze). With frames seen once it gives the same success as the training rule on every seed.
-- The questions, rules, seeds and test were [committed before this run](PLAN.md).
+- The questions, rules, seeds and test were [committed before this run](PLAN.md). The third task of the plan, Scattered Copy, is still running and will be added here, whatever it shows.
 - On Add, four of the ten seeds did not learn the task fully (22%, 34%, 44%, 85%). They stay in all averages.
 - T-Maze can be solved with one of its two cues in memory if the policy is trained that way. Add cannot.
 - The evaluation here gives the same number as the lab's own evaluation script for all 20 models (largest difference 5e-7).
