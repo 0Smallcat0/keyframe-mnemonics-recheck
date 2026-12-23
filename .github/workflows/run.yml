@@ -1,0 +1,27 @@
+name: run
+on:
+  workflow_dispatch:
+    inputs:
+      seeds: {description: 'JSON list of seeds, e.g. [0,1,2]', required: true}
+      tasks: {default: '["tmaze","add","scattered_copy"]'}
+jobs:
+  seed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        task: ${{ fromJSON(inputs.tasks) }}
+        seed: ${{ fromJSON(inputs.seeds) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.10"}
+      - run: |
+          pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy<2.3" pyyaml h5py tqdm stable-baselines3==2.7.1 gymnasium wandb matplotlib
+          git clone -q https://github.com/prabinrath/keyframe-mnemonics /tmp/km
+          git -C /tmp/km checkout -q 375a46039908871d4f70c7c89d69de3daea472ee
+      - run: python run_seed.py --lab /tmp/km --task ${{ matrix.task }} --seed ${{ matrix.seed }} --out ${{ matrix.task }}-${{ matrix.seed }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.task }}-${{ matrix.seed }}", path: "*.jsonl"}
