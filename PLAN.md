@@ -21,3 +21,5 @@
 **Judged by.** Success per training seed, so ten pairs per task. The change is worth proposing if, with frames held, `change` beats both released rules on at least two of the three tasks (exact sign-flip test over the ten seeds, p < 0.05), and with frames seen once it loses nothing against `fifo` on any task (mean difference not below -1 point).
 
 **Expected.** From trial runs with seeds 900 and 901 on `tmaze` and `add`: `fifo` near 100% with frames seen once and near 0% with frames held; `norepeat` keeps one key frame in both cases; `change` equal to `fifo` with frames seen once, and the same with frames held. Some seeds will not learn the task well (901 did not on `add`); they stay in the results.
+
+**Outcome (added 23 December 2026).** Not proposed. `change` has the two faults described in the [second plan](PLAN-copies.md), which tests its successor `copies`.

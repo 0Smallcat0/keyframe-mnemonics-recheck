@@ -1,8 +1,8 @@
-# Which key frames stay in memory? Queue rules for Keyframe Mnemonics
+# When the memory is full, drop copies first: a queue rule for Keyframe Mnemonics
 
-[Keyframe Mnemonics](https://github.com/prabinrath/keyframe-mnemonics) teaches a robot policy which camera frames to remember. When a cue stays in view for five steps instead of one, success with the released training rule falls from 100% to 0.0% on T-Maze and from 78.5% to 3.7% on Add. The released inference rule gives 55.0% and 7.6% in both cases. A change of a few lines to the inference rule gives 100% and 78.5% in both cases. Nothing is retrained.
+[Keyframe Mnemonics](https://github.com/prabinrath/keyframe-mnemonics) teaches a robot policy which camera frames to remember. In its synthetic tasks each cue is seen for one step. When every frame stays in view for five steps, as a camera would see it, success with the released training rule falls from 100% to 0.0% on T-Maze and from 75.7% to 3.2% on Add. One added step brings it back to 100% and 75.7%: when the memory is full, copies of a frame go first. Nothing is retrained, and as long as the key frames fit into the memory the rule is the released one.
 
-![Success rate of the released memory rules and of the proposed change, with each frame seen once and five times](figure.png)
+![Success rate of the released memory rules and of the proposed rule, with each frame seen once and held for five steps](figure.png)
 
 *Mean over ten training seeds; dots are single seeds. 100 test episodes per seed, the same for every rule.*
 
@@ -10,45 +10,53 @@
 
 The method is from P. K. Rath, O. Patil and N. Gopalan, "Self-Supervised Keyframe Discovery for Horizon-Invariant Behavior Cloning" ([arXiv 2610.10857](https://arxiv.org/abs/2610.10857)). This is an independent run of its released training, unchanged at commit `375a460`, on the synthetic tasks. Each trained model is evaluated with the same weights under each memory rule.
 
-| Memory rule | T-Maze, frames once | T-Maze, held 5 steps | Add, frames once | Add, held 5 steps |
-|---|---|---|---|---|
-| Released training rule (`TrainingPriorityQueue`) | 100% | 0.0% | 78.5% | 3.7% |
-| Released inference rule (`InferencePriorityQueue`) | 55.0% | 55.0% | 7.6% | 7.6% |
-| Same, policy retrained on its buffers | 100% | 100% | 17.1% | 17.1% |
-| Inference rule, no-repeat test off | 100% | 100% | 78.5% | 7.7% |
-| Forget after an unwanted frame (`gap`) | 100% | 100% | 68.6% | 68.6% |
-| **Forget when the frame changes (`change`)** | **100%** | **100%** | **78.5%** | **78.5%** |
+| Memory rule | T-Maze, once | T-Maze, held | T-Maze, held, noise | Add, once | Add, held | Add, held, noise |
+|---|---|---|---|---|---|---|
+| Released training rule | 100% | 0.0% | 0.0% | 75.7% | 3.2% | 3.4% |
+| Released inference rule, own policy | 100% | 100% | 100% | 13.0% | 13.0% | 10.7% |
+| Released inference rule | 44.2% | 44.2% | 45.6% | 3.1% | 3.1% | 3.4% |
+| **Copies go first (`copies`)** | **100%** | **100%** | **99.6%** | **75.7%** | **75.7%** | **75.2%** |
 
-- With frames held, `change` beats both released rules on both tasks (exact sign-flip test over ten seeds: p = 0.002 against the training rule on both tasks and against the inference rule on Add, p = 0.016 against it on T-Maze). With frames seen once it gives the same success as the training rule on every seed.
-- The questions, rules, seeds and test were [committed before this run](PLAN.md). The third task of the plan, Scattered Copy, is still running and will be added here, whatever it shows.
-- On Add, four of the ten seeds did not learn the task fully (22%, 34%, 44%, 85%). They stay in all averages.
-- T-Maze can be solved with one of its two cues in memory if the policy is trained that way. Add cannot.
+"Own policy": trained on the buffers of the inference rule, as in the lab's grid and robot code. The other rows use the released policy.
+
+- With frames held, `copies` beats the training rule on both tasks, with and without sensor noise (exact sign-flip test over ten seeds, p = 0.002 each).
+- It beats the inference rule with its own policy on Add (p ≤ 0.012) and is level with it on T-Maze.
+- With frames seen once it gives the same success as the training rule on every seed.
+- Rules, seeds and test were [committed before this run](PLAN-copies.md).
+- The third task of the plan, Scattered Copy, is still running and will be added here, whatever it shows.
+- T-Maze can be solved with one of its two cues in memory, so there the inference rule is as good. Add needs every cue.
+- On Add, three of the ten seeds did not learn the task (15%, 18%, 24%). They stay in all averages.
 - The evaluation here gives the same number as the lab's own evaluation script for all 20 models (largest difference 5e-7).
 
 ## Why cues are lost
 
-The selector gives each frame a priority from 0 to 1. After training, the key frames of one episode mostly get the same value: in 95% of the test episodes all of them are above 0.95.
+The selector gives each frame a priority from 0 to 1. After training, all key frames of an episode mostly get nearly the same value.
 
-- **Training rule:** when the memory is full, the oldest of the lowest frames goes. Copies of a cue that stays in view push out the earlier cues.
-- **Inference rule:** a frame is refused when its priority is within 0.05 of the last accepted one. This stops copies, but a second, different cue with the same priority is refused too.
+- **Training rule** (`TrainingPriorityQueue`, used by the synthetic scripts): when the memory is full, the oldest of the lowest frames goes. Copies of a cue that stays in view push out the earlier cues.
+- **Inference rule** (`InferencePriorityQueue`, used by the grid and robot scripts): a frame is refused when its priority is within 0.05 of the last one that passed this test. This stops copies, but a second, different cue with the same priority is refused too.
 
-## The change
+## The rule
 
-`change` keeps the no-repeat test and forgets the last accepted priority as soon as a frame differs from the one before it. A copy is still refused, a new cue is stored. The code is in [rules.py](rules.py).
+`copies` is the released training rule until the memory is full. Then stored copies go first, and from then on copies are not stored. A copy is a frame that differs from the one before it by at most 0.05 in every value. The code is `CopiesFirst` in [rules.py](rules.py).
+
+An earlier version, `change`, refused every copy from the start. It was dropped: two equal cues can come directly after each other, as in most episodes of Scattered Copy, and it stores only one of them. It also compared frames for exact equality, so the smallest sensor noise switched it off (Add: 10.2% with noise).
 
 ## Limits
 
-- Synthetic tasks only. Holding frames for five steps is an addition of this test and not part of the paper. The robot tasks were not run.
-- `change` compares frames for exact equality. Camera images would need a distance threshold. `gap` needs no comparison, but loses a cue that directly follows another one.
-- Test episodes with the same symbol twice in a row are left out when frames are held, because the two would look like one.
+- Synthetic tasks only. Holding frames for five steps and the sensor noise are additions of this test and not part of the paper. The robot tasks were not run.
+- Once copies have filled the memory, the same cue shown twice in a row counts as one cue. Test episodes where this happens are left out when frames are held, because the two cannot be told apart.
+- Camera images need another distance than the largest difference of a value, for example a distance between image features.
 
-## Run it
+## Plans and run
+
+The [first plan](PLAN.md) (seeds 0-9) tested `change`; the [second plan](PLAN-copies.md) (new seeds 10-19) tests `copies`. Both were committed before their runs. All numbers above are from the second run; `python stats.py` prints both.
 
 Python 3.10, no GPU. The [workflow](.github/workflows/run.yml) holds the exact versions.
 
 ```
+pip install torch==2.7.1 "numpy<2.3" pyyaml h5py tqdm stable-baselines3==2.7.1 gymnasium wandb matplotlib
 git clone https://github.com/prabinrath/keyframe-mnemonics km && git -C km checkout 375a460
-python run_seed.py --lab km --task add --seed 0 --out add-0.jsonl
+python run_seed.py --lab km --task add --seed 10 --out add-10.jsonl
 python stats.py      # tables from results/
 python figure.py
 ```
