@@ -15,6 +15,7 @@ The method is from P. K. Rath, O. Patil and N. Gopalan, "Self-Supervised Keyfram
 | Released training rule | 100% | 0.0% | 0.0% | 75.7% | 3.2% | 3.4% |
 | Released inference rule, own policy | 100% | 100% | 100% | 13.0% | 13.0% | 10.7% |
 | Released inference rule | 44.2% | 44.2% | 45.6% | 3.1% | 3.1% | 3.4% |
+| Released inference rule, no-repeat test off | 100% | 100% | 100% | 75.7% | 10.3% | 10.2% |
 | **Copies go first (`copies`)** | **100%** | **100%** | **99.6%** | **75.7%** | **75.7%** | **75.2%** |
 
 "Own policy": trained on the buffers of the inference rule, as in the lab's grid and robot code. The other rows use the released policy.
@@ -24,7 +25,7 @@ The method is from P. K. Rath, O. Patil and N. Gopalan, "Self-Supervised Keyfram
 - With frames seen once it gives the same success as the training rule on every seed.
 - Rules, seeds and test were [committed before this run](PLAN-copies.md).
 - The third task of the plan, Scattered Copy, is still running and will be added here, whatever it shows.
-- T-Maze can be solved with one of its two cues in memory, so there the inference rule is as good. Add needs every cue.
+- T-Maze has one cue; its other key frame, the junction, is in view at the decision. So there the inference rule is as good. Add needs every key frame.
 - On Add, three of the ten seeds did not learn the task (15%, 18%, 24%). They stay in all averages.
 - The evaluation here gives the same number as the lab's own evaluation script for all 20 models (largest difference 5e-7).
 
@@ -32,8 +33,8 @@ The method is from P. K. Rath, O. Patil and N. Gopalan, "Self-Supervised Keyfram
 
 The selector gives each frame a priority from 0 to 1. After training, all key frames of an episode mostly get nearly the same value.
 
-- **Training rule** (`TrainingPriorityQueue`, used by the synthetic scripts): when the memory is full, the oldest of the lowest frames goes. Copies of a cue that stays in view push out the earlier cues.
-- **Inference rule** (`InferencePriorityQueue`, used by the grid and robot scripts): a frame is refused when its priority is within 0.05 of the last one that passed this test. This stops copies, but a second, different cue with the same priority is refused too.
+- **Training rule** (`TrainingPriorityQueue`, used by the synthetic scripts for training and evaluation): when the memory is full, the oldest of the lowest frames goes. Copies of a cue that stays in view push out the earlier cues.
+- **Inference rule** (`InferencePriorityQueue`, used by the grid and robot scripts): a frame is refused when its priority is within 0.05 of the last one that passed this test. This stops copies, but a second, different key frame with the same priority is refused too. The paper reports that both rules do equally well on the synthetic tasks; that holds with each frame seen once and this test switched off.
 
 ## The rule
 
