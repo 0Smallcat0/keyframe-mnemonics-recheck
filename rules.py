@@ -1,6 +1,9 @@
 """Memory rules compared here. All of them run the released queue classes. `gap` and `change` only decide
 when `last_priority`, the value the released no-repeat test compares with, is forgotten. `copies` is the
-released training queue until the memory is full; then copies of a frame go first."""
+released training queue until the memory is full; then copies of a frame go first.
+`view` is `copies` with one more step."""
+from collections import OrderedDict
+
 import torch
 from keyframe_mnemonics.buffers import InferencePriorityQueue, TrainingPriorityQueue
 
@@ -57,6 +60,33 @@ class CopiesFirst(TrainingPriorityQueue):
             self.copies |= set(self.queue) - before
 
 
+class CountViews(CopiesFirst):
+    """`copies`, but the policy does not get to see the stored copies as long as every frame so far stayed
+    in view for more than one step: then a copy is the same frame still in view, not a second key frame."""
+
+    def reset(self):
+        super().reset()
+        self.run, self.single = 0, False            # length of the current run of copies; a run of one frame has ended
+
+    def push(self, value, priority):
+        if self.previous is not None and (value - self.previous).abs().max() <= self.tol:
+            self.run += 1
+        else:
+            self.single = self.single or self.run == 1
+            self.run = 1
+        super().push(value, priority)
+
+    def get(self):
+        if self.single or not self.copies:
+            return super().get()
+        stored = self.queue
+        self.queue = OrderedDict((k, v) for k, v in stored.items() if k not in self.copies)
+        try:
+            return super().get()
+        finally:
+            self.queue = stored
+
+
 RULES = {
     "fifo": TrainingPriorityQueue,                                              # released, used by the synthetic eval scripts
     "norepeat": InferencePriorityQueue,                                         # released, used by the grid and robot eval scripts
@@ -64,4 +94,5 @@ RULES = {
     "gap": ForgetAfterGap,
     "change": ForgetOnChange,
     "copies": CopiesFirst,
+    "view": CountViews,
 }

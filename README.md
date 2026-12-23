@@ -24,7 +24,7 @@ The method is from P. K. Rath, O. Patil and N. Gopalan, "Self-Supervised Keyfram
 - It beats the inference rule with its own policy on Add (p ≤ 0.012) and is level with it on T-Maze.
 - With frames seen once it gives the same success as the training rule on every seed.
 - Rules, seeds and test were [committed before this run](PLAN-copies.md).
-- The third task of the plan, Scattered Copy, is still running and will be added here, whatever it shows.
+- On the third task of the plan, Scattered Copy, `copies` **fails** with frames held: 1.2%, against 0% for the training rule and 100% for the earlier version `change`. With frames seen once it has 100%, like the training rule. The cause is named in the [plan](PLAN-copies.md), and a rule without this fault is being tested with new seeds ([third plan](PLAN-view.md)).
 - T-Maze has one cue; its other key frame, the junction, is in view at the decision. So there the inference rule is as good. Add needs every key frame.
 - On Add, three of the ten seeds did not learn the task (15%, 18%, 24%). They stay in all averages.
 - The evaluation here gives the same number as the lab's own evaluation script for all 20 models (largest difference 5e-7).

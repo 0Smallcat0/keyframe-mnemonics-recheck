@@ -19,3 +19,5 @@
 - with noise the same holds on T-Maze and Add.
 
 **Expected.** All of this. On T-Maze the inference queue with its own policy reaches 100% too, because the maze can be solved with one cue in memory.
+
+**Outcome (added 23 December 2026).** Not met. T-Maze and Add came out as expected. On Scattered Copy with frames held, `copies` has 1.2%, no better than the training queue, although all 20 key frames are in memory at the end; `change` has 100% there. Seen step by step, the memories of the two rules are the same during recall and differ only before: until the memory is full, `copies` shows the policy the same symbol up to five times, a memory it never saw in training, and an episode counts only if the policy is right at every step. The ideal-selector test looked at the memory at the end and missed this. The [third plan](PLAN-view.md) tests a rule without this fault.

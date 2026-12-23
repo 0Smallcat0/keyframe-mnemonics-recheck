@@ -110,7 +110,9 @@ def roll(problem, policy, rule, obs, target, pr, hold, noisy=None):
         ok = abs(float(pred[-1, 0] - tg[-1, 0])) < .05
     else:
         err, ok = None, bool((pred.int() == tg.int()).all())
-    return dict(success=bool(ok), sq_err=err, shown=event + 1, kept=kept, frames=len(bufs))
+    cue = tg[:, 0] != 0                                 # steps at which a symbol has to be given back
+    answers = bool((pred.int() == tg.int())[cue].all()) if a.task == "scattered_copy" else None
+    return dict(success=bool(ok), answers=answers, sq_err=err, shown=event + 1, kept=kept, frames=len(bufs))
 
 
 rows = []
