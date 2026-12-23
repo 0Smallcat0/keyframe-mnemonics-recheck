@@ -1,18 +1,19 @@
-"""Success per training seed for each memory rule, and the test of PLAN.md.   python stats.py"""
+"""Success per training seed for each memory rule, and the tests of the plans.   python stats.py"""
 import glob, itertools, json
 from collections import defaultdict
 
-RUNS = {"copies": [], "first": []}      # results/copies-*: PLAN-copies.md, seeds 10-19; results/first-*: PLAN.md, seeds 0-9
+# results/view-*: PLAN-view.md, seeds 20-29; results/copies-*: PLAN-copies.md, seeds 10-19; results/first-*: PLAN.md, seeds 0-9
+RUNS = {"view": [], "copies": [], "first": []}
 for f in sorted(glob.glob("results/*.jsonl")):
     RUNS[f.replace("\\", "/").split("/")[1].split("-")[0]] += [json.loads(l) for l in open(f, encoding="utf8")]
 OWN = {k: [r for r in v if "check" in r] for k, v in RUNS.items()}
 RUNS = {k: [r for r in v if "check" not in r] for k, v in RUNS.items()}
-TASKS = [t for t in ("tmaze", "add", "scattered_copy") if any(r["task"] == t for r in RUNS["copies"])]
+TASKS = [t for t in ("tmaze", "add", "scattered_copy") if any(r["task"] == t for r in RUNS["view"])]
 CASES = {(1, 0): "each frame once", (5, 0): "each frame held 5 steps", (5, .01): "held 5 steps, with sensor noise"}
-RULES = [("fifo", "released"), ("norepeat", "norepeat"), ("norepeat", "released"), ("lifo", "released"), ("gap", "released"), ("change", "released"), ("copies", "released")]
+RULES = [("fifo", "released"), ("norepeat", "norepeat"), ("norepeat", "released"), ("lifo", "released"), ("gap", "released"), ("change", "released"), ("copies", "released"), ("view", "released")]
 
 
-def per_seed(task, case, rule, policy="released", field="success", run="copies"):
+def per_seed(task, case, rule, policy="released", field="success", run="view"):
     d = defaultdict(list)
     for r in RUNS[run]:
         if (r["task"], r["hold"], r.get("noise", 0), r["rule"], r["policy"]) == (task, *case, rule, policy):
@@ -30,7 +31,7 @@ def flip(d):
 mean = lambda x: sum(x.values()) / len(x)
 
 if __name__ == "__main__":
-    for run, test in (("copies", "copies"), ("first", "change")):
+    for run, test in (("view", "view"), ("copies", "copies"), ("first", "change")):
         print(f"\n===== {run}: largest difference to the lab's own eval script", max(abs(r["theirs"] - r["mine"]) for r in OWN[run]), "in", len(OWN[run]), "models")
         for t in sorted({r["task"] for r in RUNS[run]}):
             for case, name in CASES.items():
