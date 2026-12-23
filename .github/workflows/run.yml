@@ -24,4 +24,5 @@ jobs:
           git -C /tmp/km checkout -q 375a46039908871d4f70c7c89d69de3daea472ee
       - run: python run_seed.py --lab /tmp/km --task ${{ matrix.task }} --seed ${{ matrix.seed }} --out ${{ matrix.task }}-${{ matrix.seed }}.jsonl
       - uses: actions/upload-artifact@v4
+        if: always()
         with: {name: "${{ matrix.task }}-${{ matrix.seed }}", path: "*.jsonl"}

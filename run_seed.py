@@ -10,7 +10,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--lab", required=True)
 ap.add_argument("--task", required=True, choices=["tmaze", "add", "scattered_copy"])
 ap.add_argument("--seed", type=int, required=True)
-ap.add_argument("--holds", type=int, nargs="*", default=[1, 5])
+ap.add_argument("--cases", nargs="*", default=["1", "5", "5n"], help="steps each frame stays in view; n: with sensor noise")
+ap.add_argument("--noise", type=float, default=0.01, help="standard deviation of the sensor noise")
 ap.add_argument("--episodes", type=int, default=100)
 ap.add_argument("--out", required=True)
 a = ap.parse_args()
@@ -33,10 +34,6 @@ def sh(*cmd):
 
 sh("-m", "keyframe_mnemonics.train", "--experiment_name", a.task, "--seed", str(a.seed))
 run = max(glob.glob(f"checkpoints/{a.task}_2*"), key=os.path.getmtime)
-twin = f"checkpoints/{a.task}_19990101_000000"
-shutil.rmtree(twin, ignore_errors=True)
-shutil.copytree(run, twin, ignore=shutil.ignore_patterns("policy"))
-sh(str(HERE / "policy_on_norepeat.py"), a.task, os.path.basename(twin), str(a.seed))
 theirs = sh(f"rollout/{a.task}/eval_policy.py", "--policy_checkpoint", os.path.basename(run))
 theirs = float(re.search(r"(?:Mean final MSE|Episode success rate|Copy success rate): ([\d.e-]+)", theirs).group(1))
 
@@ -92,17 +89,17 @@ def episodes(problem, spaced):
             return
 
 
-def roll(problem, policy, rule, obs, target, pr, hold):
+def roll(problem, policy, rule, obs, target, pr, hold, noisy=None):
     q = RULES[rule](maxsize=problem.buffer_size, use_current_obs=True)
     bufs, tg, owner, event, prev = [], [], {}, -1, None
-    for o, g, p in zip(obs, target, pr):
-        for _ in range(hold):
-            v = o.clone()
-            if p >= .5 and not (prev is not None and prev[0] >= .5 and torch.equal(prev[1], v) and hold > 1):
-                event += 1
-            prev = (p, v)
+    for t, (o, g, p) in enumerate(zip(obs, target, pr)):
+        if p >= .5 and not (prev is not None and prev[0] >= .5 and torch.equal(prev[1], o) and hold > 1):
+            event += 1
+        prev = (p, o)
+        for h in range(hold):
+            v = o.clone() if noisy is None else noisy[0][t * hold + h]
             owner[id(v)] = (event, v)
-            q.push(v, float(p))
+            q.push(v, float(p if noisy is None else noisy[1][t * hold + h]))
             bufs.append(q.get())
             tg.append(g)
     pred = torch.cat([policy.get_action(b) for b in torch.stack(bufs).split(4096)]).reshape(len(bufs), -1).float()
@@ -118,22 +115,47 @@ def roll(problem, policy, rule, obs, target, pr, hold):
 
 rows = []
 problem = make_problem(42, a.episodes)
-policies = {"released": load_policy(run, problem.action_dim), "norepeat": load_policy(twin, problem.action_dim)}
+policies = {"released": load_policy(run, problem.action_dim)}
 r = [roll(problem, policies["released"], "fifo", *e[1:], 1) for e in episodes(problem, False)]
 mine = float(np.mean([x["sq_err"] if a.task == "add" else x["success"] for x in r]))
 print(f"lab's own eval script {theirs}, this script {mine}")
 rows.append(dict(task=a.task, seed=a.seed, check="own_eval", theirs=theirs, mine=mine))
-for hold in a.holds:
-    problem = make_problem(10_000 + a.seed, a.episodes * (20 if hold > 1 else 1))
-    for i, obs, target, pr in episodes(problem, hold > 1):
-        for rule, trained in [(x, "released") for x in RULES] + [("norepeat", "norepeat")]:
-            rows.append(dict(task=a.task, seed=a.seed, hold=hold, episode=i, rule=rule, policy=trained,
-                             pmin=float(min([p for p in pr if p >= .5], default=0)), pmax=float(pr.max()),
-                             **roll(problem, policies[trained], rule, obs, target, pr, hold)))
-out.write_text("".join(json.dumps(x) + "\n" for x in rows))
-for hold in a.holds:
-    for rule, trained in [(x, "released") for x in RULES] + [("norepeat", "norepeat")]:
-        s = [x for x in rows if x.get("hold") == hold and x["rule"] == rule and x["policy"] == trained]
-        print(f"hold {hold} {rule:9s} policy {trained:9s} n {len(s)} success {np.mean([x['success'] for x in s]):.3f} "
-              f"shown {np.mean([x['shown'] for x in s]):.2f} kept {np.mean([x['kept'] for x in s]):.2f} "
-              + (f"mse {np.mean([x['sq_err'] for x in s]):.2e}" if a.task == "add" else ""))
+
+
+def with_noise(obs, hold, seed):
+    """Frames of an episode, each held and with its own sensor noise, and the priorities the selector gives them."""
+    x = torch.stack(obs).repeat_interleave(hold, 0).float()
+    x = x + a.noise * torch.randn(x.shape, generator=torch.Generator().manual_seed(seed))
+    return list(x), selector.predict(x.numpy(), deterministic=True)[0][:, 0]
+
+
+def evaluate(trained, rules):
+    for case in a.cases:
+        hold, noise = int(case.rstrip("n")), case.endswith("n")
+        if noise and a.task == "scattered_copy":        # its frames are whole numbers, the names of symbols
+            continue
+        problem = make_problem(10_000 + a.seed, a.episodes * (20 if hold > 1 else 1))
+        new = []
+        for i, obs, target, pr in episodes(problem, hold > 1):
+            noisy = with_noise(obs, hold, 100_000 * a.seed + i) if noise else None
+            for rule in rules:
+                new.append(dict(task=a.task, seed=a.seed, hold=hold, noise=a.noise * noise, episode=i, rule=rule, policy=trained,
+                                pmin=float(min([p for p in pr if p >= .5], default=0)), pmax=float(pr.max()),
+                                **roll(problem, policies[trained], rule, obs, target, pr, hold, noisy)))
+        rows.extend(new)
+        out.write_text("".join(json.dumps(x) + "\n" for x in rows))
+        for rule in rules:
+            s = [x for x in new if x["rule"] == rule]
+            print(f"case {case:2s} {rule:9s} policy {trained:9s} n {len(s)} success {np.mean([x['success'] for x in s]):.3f} "
+                  f"shown {np.mean([x['shown'] for x in s]):.2f} kept {np.mean([x['kept'] for x in s]):.2f} "
+                  + (f"mse {np.mean([x['sq_err'] for x in s]):.2e}" if a.task == "add" else ""), flush=True)
+
+
+evaluate("released", list(RULES))
+# control: the released inference rule with a policy trained on its own buffers, as the lab does for its grid and robot tasks
+twin = f"checkpoints/{a.task}_19990101_000000"
+shutil.rmtree(twin, ignore_errors=True)
+shutil.copytree(run, twin, ignore=shutil.ignore_patterns("policy"))
+sh(str(HERE / "policy_on_norepeat.py"), a.task, os.path.basename(twin), str(a.seed))
+policies["norepeat"] = load_policy(twin, problem.action_dim)
+evaluate("norepeat", ["norepeat"])
